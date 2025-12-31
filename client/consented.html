@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Consent Dashboard</title>
+    <title>Blindbeast</title>
     <style>
       @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap");
       :root {
@@ -105,6 +105,56 @@
         border: 1px solid rgba(122, 179, 255, 0.2);
         border-radius: 999px;
         letter-spacing: 0.03em;
+        cursor: default;
+      }
+      .chip[data-tooltip] {
+        position: relative;
+      }
+      .chip[data-tooltip]::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        left: 50%;
+        bottom: 125%;
+        transform: translateX(-50%);
+        min-width: 220px;
+        max-width: 320px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: rgba(6, 10, 18, 0.95);
+        color: #d3def5;
+        font-size: 12px;
+        line-height: 1.4;
+        text-align: left;
+        opacity: 0;
+        pointer-events: none;
+        white-space: pre-line;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+        transform-origin: bottom center;
+      }
+      .chip[data-tooltip]::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: 115%;
+        transform: translateX(-50%);
+        border-width: 6px;
+        border-style: solid;
+        border-color: rgba(6, 10, 18, 0.95) transparent transparent transparent;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+        pointer-events: none;
+      }
+      .chip[data-tooltip]:hover::after,
+      .chip[data-tooltip]:hover::before,
+      .chip[data-tooltip]:focus-visible::after,
+      .chip[data-tooltip]:focus-visible::before {
+        opacity: 1;
+      }
+      button.chip {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
       }
       .count-badge {
         display: inline-flex;
@@ -170,7 +220,7 @@
     <main>
       <header class="card">
         <div class="title">
-          <h1>Consent Dashboard</h1>
+          <h1>Brainfuck Dashboard</h1>
           <p>This page collects client-side signals after you explicitly opt in.</p>
         </div>
         <div class="actions">
@@ -190,8 +240,36 @@
           <pre id="recent-probe">Waiting for consent.</pre>
         </div>
         <div class="card">
+          <h2>What The Server Already Sees</h2>
+          <p>
+            Every HTTP request reveals a few basics to the server: your IP address, the page you requested,
+            your browser's User-Agent string, and language preferences. This happens even before you click
+            "I consent", because the server must receive a request to send you this page.
+          </p>
+          <p style="margin-top: 12px;">
+            This experiment keeps the public surface minimal and logs these request details locally for
+            education. The richer, device-level probes only send after explicit opt-in.
+          </p>
+        </div>
+        <div class="card">
+          <h2>How Consent Changes Collection</h2>
+          <p>
+            Without consent, the client-side probe is blocked and the server stores only a placeholder note.
+            With consent, the page can send device hints such as screen size, time zone, and hardware hints.
+          </p>
+          <p style="margin-top: 12px;">
+            Optional probes (like geolocation) require a second permission prompt, and you can see exactly
+            what was collected in the "Collected Signals" panel.
+          </p>
+        </div>
+        <div class="card">
           <h2>Collected Signals <span id="signal-count" class="count-badge">0</span></h2>
           <div id="collected-keys" class="chips">No probe yet.</div>
+        </div>
+        <div class="card">
+          <h2>Signal Availability</h2>
+          <p>Hover a chip to see what it is and how it's collected.</p>
+          <div id="signal-availability" class="chips"></div>
         </div>
         <div class="card">
           <h2>Geolocation Visualization</h2>
@@ -223,6 +301,19 @@
     </main>
 
     <script>
+      const SIGNAL_DETAILS = {
+        ua:
+          "UA Client Hints (navigator.userAgentData):\n" +
+          "- Source: client-side JS, requires HTTPS + server opt-in.\n" +
+          "- Collected after consent only.\n" +
+          "- Includes brand list, platform, and optional high-entropy values.",
+        network:
+          "Network Info (navigator.connection):\n" +
+          "- Source: client-side JS, limited browser support.\n" +
+          "- Collected after consent only.\n" +
+          "- Includes downlink, RTT, effectiveType, saveData.",
+      };
+
       const status = document.getElementById("status");
       const consentBtn = document.getElementById("consent-btn");
       const geoBtn = document.getElementById("geo-btn");
@@ -233,12 +324,13 @@
       const geoCircle = document.getElementById("geo-circle");
       const geoIframe = document.getElementById("geo-iframe");
       const signalCount = document.getElementById("signal-count");
+      const signalAvailability = document.getElementById("signal-availability");
       let lastSignals = {};
       const mapFallbackDoc =
         "<!doctype html><meta charset='utf-8'><style>body{margin:0;display:flex;align-items:center;justify-content:center;font-family:sans-serif;font-size:12px;color:#666;background:#f6f6f6}</style><div>Map unavailable</div>";
 
-      function collectSignals() {
-        return {
+      async function collectSignals() {
+        const payload = {
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           language: navigator.language,
           languages: navigator.languages,
@@ -259,6 +351,43 @@
             cores: navigator.hardwareConcurrency,
           },
         };
+
+        const uaData = navigator.userAgentData;
+        if (uaData) {
+          const uaPayload = {
+            brands: uaData.brands,
+            mobile: uaData.mobile,
+            platform: uaData.platform,
+          };
+          if (typeof uaData.getHighEntropyValues === "function") {
+            try {
+              uaPayload.highEntropy = await uaData.getHighEntropyValues([
+                "architecture",
+                "bitness",
+                "model",
+                "platformVersion",
+                "uaFullVersion",
+                "fullVersionList",
+              ]);
+            } catch (error) {
+              uaPayload.highEntropyError = error ? String(error) : "unavailable";
+            }
+          }
+          payload.userAgentData = uaPayload;
+        }
+
+        const connection =
+          navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (connection) {
+          payload.connection = {
+            downlink: connection.downlink,
+            effectiveType: connection.effectiveType,
+            rtt: connection.rtt,
+            saveData: connection.saveData,
+          };
+        }
+
+        return payload;
       }
 
       function updateCollectedKeys(payload) {
@@ -273,10 +402,84 @@
           .sort()
           .map((key) => {
             const safeKey = key.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            return `<div class="chip">${safeKey}</div>`;
+            const tooltip = escapeTooltip(formatSignalTooltip(key, payload[key]));
+            return `<div class="chip" data-tooltip="${tooltip}">${safeKey}</div>`;
           })
           .join("");
         collectedKeys.innerHTML = rows;
+      }
+
+      function escapeTooltip(text) {
+        return text
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/\n/g, "&#10;");
+      }
+
+      function formatSignalTooltip(key, value) {
+        if (value == null) {
+          return "No data available.";
+        }
+        if (typeof value !== "object") {
+          return `${key}: ${value}`;
+        }
+        if (key === "hardware") {
+          const memory = value.memory ?? "unknown";
+          const cores = value.cores ?? "unknown";
+          return `hardware:\n- memory: ${memory}\n- cores: ${cores}`;
+        }
+        if (key === "screen") {
+          const width = value.width ?? "unknown";
+          const height = value.height ?? "unknown";
+          const colorDepth = value.colorDepth ?? "unknown";
+          const pixelRatio = value.pixelRatio ?? "unknown";
+          return `screen:\n- width: ${width}\n- height: ${height}\n- colorDepth: ${colorDepth}\n- pixelRatio: ${pixelRatio}`;
+        }
+        if (key === "viewport") {
+          const width = value.width ?? "unknown";
+          const height = value.height ?? "unknown";
+          return `viewport:\n- width: ${width}\n- height: ${height}`;
+        }
+        if (key === "connection") {
+          const downlink = value.downlink ?? "unknown";
+          const effectiveType = value.effectiveType ?? "unknown";
+          const rtt = value.rtt ?? "unknown";
+          const saveData = value.saveData ?? "unknown";
+          return `connection:\n- downlink: ${downlink}\n- effectiveType: ${effectiveType}\n- rtt: ${rtt}\n- saveData: ${saveData}`;
+        }
+        if (key === "userAgentData") {
+          const platform = value.platform ?? "unknown";
+          const mobile = value.mobile ?? "unknown";
+          const brands = Array.isArray(value.brands)
+            ? value.brands.map((item) => `${item.brand} ${item.version}`).join(", ")
+            : "unknown";
+          return `userAgentData:\n- platform: ${platform}\n- mobile: ${mobile}\n- brands: ${brands}`;
+        }
+        try {
+          return `${key}: ${JSON.stringify(value, null, 2)}`;
+        } catch (error) {
+          return `${key}: [unserializable]`;
+        }
+      }
+
+      function updateAvailability() {
+        if (!signalAvailability) return;
+        const uaAvailable = Boolean(navigator.userAgentData);
+        const connection =
+          navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        const networkAvailable = Boolean(connection);
+        const uaTooltip = escapeTooltip(SIGNAL_DETAILS.ua);
+        const networkTooltip = escapeTooltip(SIGNAL_DETAILS.network);
+        signalAvailability.innerHTML = [
+          `<button class="chip" type="button" data-tooltip="${uaTooltip}">UA Client Hints: ${
+            uaAvailable ? "available" : "unavailable"
+          }</button>`,
+          `<button class="chip" type="button" data-tooltip="${networkTooltip}">Network Info: ${
+            networkAvailable ? "available" : "unavailable"
+          }</button>`,
+        ].join("");
       }
 
       function renderGeolocation(geo) {
@@ -340,7 +543,7 @@
       }
 
       async function sendSignals() {
-        const payload = collectSignals();
+        const payload = await collectSignals();
         lastSignals = { ...payload };
         const response = await fetch("/log", {
           method: "POST",
@@ -409,6 +612,7 @@
       });
 
       geoBtn.addEventListener("click", sendGeolocation);
+      updateAvailability();
       loadRecent();
     </script>
   </body>

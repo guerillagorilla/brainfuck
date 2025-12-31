@@ -21,6 +21,10 @@ For each item, note whether it is available by default, requires HTTPS, or needs
 - JS access via `navigator.userAgentData` and `getHighEntropyValues()`.
 - References: MDN HTTP Client Hints, MDN User-Agent Client Hints API, Chrome Dev “User-Agent Client Hints”.
 
+## Network Information (Limited Support)
+- `navigator.connection` — network hints like downlink/RTT/effectiveType/saveData.
+- Some browsers gate this behind privacy settings; treat as best-effort only.
+
 ## Permission-Gated (Prompt Required)
 - Geolocation (`navigator.geolocation.getCurrentPosition`).
 - Camera/Microphone (MediaDevices getUserMedia).

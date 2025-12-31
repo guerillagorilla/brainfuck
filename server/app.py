@@ -16,6 +16,8 @@ LOG_FILE = LOG_DIR / "visits.jsonl"
 
 # If set to "1", the server allows all client-side probes on the consented page.
 CONSENT_ALL = os.getenv("CONSENT_ALL", "0") == "1"
+# If set to "1", trust proxy headers for client IP resolution.
+TRUST_PROXY = os.getenv("TRUST_PROXY", "1") == "1"
 
 app = Flask(__name__)
 
@@ -29,8 +31,14 @@ def _utc_now() -> str:
 
 
 def _client_ip() -> str:
-    # In local experiments this will be 127.0.0.1. If you later add a proxy,
-    # consider reading X-Forwarded-For safely.
+    if TRUST_PROXY:
+        forwarded_for = request.headers.get("X-Forwarded-For", "")
+        if forwarded_for:
+            # Use the left-most IP per RFC 7239 style usage.
+            return forwarded_for.split(",")[0].strip()
+        real_ip = request.headers.get("X-Real-IP", "")
+        if real_ip:
+            return real_ip.strip()
     return request.remote_addr or ""
 
 
@@ -135,4 +143,4 @@ if __name__ == "__main__":
     if not _venv_active():
         print("Error: .venv is not active. Run: source .venv/bin/activate")
         sys.exit(1)
-    app.run(host="127.0.0.1", port=8000, debug=True)
+    app.run(host="0.0.0.0", port=8000, debug=True)
