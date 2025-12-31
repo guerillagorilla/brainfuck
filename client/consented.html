@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Consent Dashboard</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap");
+      :root {
+        color-scheme: dark;
+        font-family: "Space Grotesk", "IBM Plex Sans", "Segoe UI", sans-serif;
+        background-color: #0b0f19;
+        color: #e6edf6;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at top, #1b1f3a 0%, #0b0f19 60%);
+        background-image:
+          radial-gradient(circle at 20% 20%, rgba(64, 140, 255, 0.15), transparent 45%),
+          radial-gradient(circle at 80% 10%, rgba(255, 94, 161, 0.12), transparent 40%),
+          linear-gradient(135deg, rgba(255, 255, 255, 0.04), transparent 60%);
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      main {
+        max-width: 1100px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .title {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 28px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      p {
+        margin: 0;
+        color: #b6c0d6;
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+      }
+      button {
+        background: linear-gradient(120deg, #4c8dff, #8f5bff);
+        border: none;
+        color: #ffffff;
+        padding: 10px 18px;
+        border-radius: 999px;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 0 18px rgba(124, 111, 255, 0.35);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+      button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 0 24px rgba(124, 111, 255, 0.5);
+      }
+      button:disabled {
+        background: #2a3145;
+        color: #7b879e;
+        cursor: not-allowed;
+        box-shadow: none;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: rgba(14, 18, 30, 0.9);
+        border: 1px solid rgba(76, 98, 140, 0.35);
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 0 24px rgba(10, 14, 30, 0.6);
+      }
+      .chips {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 8px;
+        font-size: 12px;
+        color: #d3def5;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 8px 10px;
+        background: rgba(9, 12, 20, 0.75);
+        border: 1px solid rgba(122, 179, 255, 0.2);
+        border-radius: 999px;
+        letter-spacing: 0.03em;
+      }
+      .count-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 28px;
+        height: 20px;
+        padding: 0 6px;
+        margin-left: 8px;
+        border-radius: 999px;
+        background: rgba(122, 179, 255, 0.18);
+        color: #cfe3ff;
+        font-size: 11px;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #7ab3ff;
+      }
+      pre {
+        margin: 0;
+        background: rgba(9, 12, 20, 0.8);
+        border-radius: 12px;
+        padding: 12px;
+        font-size: 12px;
+        color: #d3def5;
+        overflow-y: auto;
+        max-height: 360px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      #geo-map {
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      #status {
+        margin-top: 6px;
+        color: #a1b2cf;
+      }
+      @media (max-width: 900px) {
+        body {
+          padding: 16px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        header {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+        .actions {
+          width: 100%;
+        }
+        button {
+          flex: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="card">
+        <div class="title">
+          <h1>Consent Dashboard</h1>
+          <p>This page collects client-side signals after you explicitly opt in.</p>
+        </div>
+        <div class="actions">
+          <button id="consent-btn" type="button">I consent</button>
+          <button id="geo-btn" type="button" disabled>Request geolocation</button>
+        </div>
+        <pre id="status">Consent not yet granted.</pre>
+      </header>
+
+      <section class="grid">
+        <div class="card">
+          <h2>Most Recent Server Log (This Page)</h2>
+          <pre id="recent">Loading…</pre>
+        </div>
+        <div class="card">
+          <h2>Most Recent Client Probe</h2>
+          <pre id="recent-probe">Waiting for consent.</pre>
+        </div>
+        <div class="card">
+          <h2>Collected Signals <span id="signal-count" class="count-badge">0</span></h2>
+          <div id="collected-keys" class="chips">No probe yet.</div>
+        </div>
+        <div class="card">
+          <h2>Geolocation Visualization</h2>
+          <p id="geo-text">No geolocation captured.</p>
+          <div id="geo-map" style="position: relative; width: 100%; height: 240px;">
+            <iframe
+              id="geo-iframe"
+              title="Map centered on captured location"
+              width="100%"
+              height="240"
+              src=""
+              sandbox="allow-scripts allow-same-origin"
+              style="display: block; width: 100%; height: 240px; border: none; background: #0b0f19;"
+            ></iframe>
+            <svg
+              id="geo-overlay"
+              width="100%"
+              height="240"
+              viewBox="0 0 300 240"
+              aria-label="Geolocation accuracy"
+              style="position: absolute; left: 0; top: 0;"
+            >
+              <circle id="geo-circle" cx="150" cy="120" r="0" fill="rgba(255,0,92,0.25)" stroke="#ff4f8b" />
+              <circle cx="150" cy="120" r="3" fill="#ff4f8b" />
+            </svg>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const status = document.getElementById("status");
+      const consentBtn = document.getElementById("consent-btn");
+      const geoBtn = document.getElementById("geo-btn");
+      const recent = document.getElementById("recent");
+      const recentProbe = document.getElementById("recent-probe");
+      const collectedKeys = document.getElementById("collected-keys");
+      const geoText = document.getElementById("geo-text");
+      const geoCircle = document.getElementById("geo-circle");
+      const geoIframe = document.getElementById("geo-iframe");
+      const signalCount = document.getElementById("signal-count");
+      let lastSignals = {};
+      const mapFallbackDoc =
+        "<!doctype html><meta charset='utf-8'><style>body{margin:0;display:flex;align-items:center;justify-content:center;font-family:sans-serif;font-size:12px;color:#666;background:#f6f6f6}</style><div>Map unavailable</div>";
+
+      function collectSignals() {
+        return {
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          language: navigator.language,
+          languages: navigator.languages,
+          platform: navigator.platform,
+          userAgent: navigator.userAgent,
+          screen: {
+            width: screen.width,
+            height: screen.height,
+            colorDepth: screen.colorDepth,
+            pixelRatio: window.devicePixelRatio,
+          },
+          viewport: {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          },
+          hardware: {
+            memory: navigator.deviceMemory,
+            cores: navigator.hardwareConcurrency,
+          },
+        };
+      }
+
+      function updateCollectedKeys(payload) {
+        const keys = Object.keys(payload);
+        if (!keys.length) {
+          collectedKeys.textContent = "No probe payload.";
+          signalCount.textContent = "0";
+          return;
+        }
+        signalCount.textContent = String(keys.length);
+        const rows = keys
+          .sort()
+          .map((key) => {
+            const safeKey = key.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            return `<div class="chip">${safeKey}</div>`;
+          })
+          .join("");
+        collectedKeys.innerHTML = rows;
+      }
+
+      function renderGeolocation(geo) {
+        if (!geo || geo.latitude == null || geo.longitude == null) {
+          geoText.textContent = "No geolocation captured.";
+          geoCircle.setAttribute("r", "0");
+          geoIframe.removeAttribute("src");
+          return;
+        }
+        const accuracy = geo.accuracy ?? 0;
+        const radiusPx = Math.min(110, Math.max(5, accuracy / 10));
+        geoCircle.setAttribute("r", radiusPx.toFixed(1));
+        geoText.textContent = `Lat: ${geo.latitude}, Lng: ${geo.longitude}, Accuracy: ${accuracy}m`;
+        const lat = Number(geo.latitude);
+        const lng = Number(geo.longitude);
+        const radius = Math.max(accuracy || 250, 250);
+        const metersPerDegLat = 111320;
+        const metersPerDegLon = metersPerDegLat * Math.cos((lat * Math.PI) / 180);
+        const deltaLat = radius / metersPerDegLat;
+        const deltaLon = metersPerDegLon ? radius / metersPerDegLon : 0.01;
+        const minLon = (lng - deltaLon).toFixed(6);
+        const minLat = (lat - deltaLat).toFixed(6);
+        const maxLon = (lng + deltaLon).toFixed(6);
+        const maxLat = (lat + deltaLat).toFixed(6);
+        const bbox = `${minLon},${minLat},${maxLon},${maxLat}`;
+        const marker = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+        const src = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(
+          bbox
+        )}&layer=mapnik&marker=${encodeURIComponent(marker)}`;
+        geoIframe.onerror = () => {
+          geoIframe.onerror = null;
+          geoIframe.srcdoc = mapFallbackDoc;
+        };
+        geoIframe.src = src;
+      }
+
+      async function loadRecent() {
+        const response = await fetch("/recent?path=/&event=page_view");
+        if (!response.ok) {
+          recent.textContent = "No log entries yet.";
+          return;
+        }
+        const data = await response.json();
+        recent.textContent = JSON.stringify(data.entry, null, 2);
+      }
+
+      async function loadRecentProbe() {
+        const response = await fetch("/recent?event=client_probe");
+        if (!response.ok) {
+          recentProbe.textContent = "No probe entries yet.";
+          collectedKeys.textContent = "No probe yet.";
+          signalCount.textContent = "0";
+          renderGeolocation(null);
+          return;
+        }
+        const data = await response.json();
+        recentProbe.textContent = JSON.stringify(data.entry, null, 2);
+        const probe = data.entry.probe || {};
+        updateCollectedKeys(probe);
+        renderGeolocation(probe.geolocation);
+      }
+
+      async function sendSignals() {
+        const payload = collectSignals();
+        lastSignals = { ...payload };
+        const response = await fetch("/log", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        updateCollectedKeys(payload);
+        return response.ok;
+      }
+
+      async function sendGeolocation() {
+        if (!navigator.geolocation) {
+          status.textContent = "Geolocation is not available in this browser.";
+          return;
+        }
+        status.textContent = "Requesting geolocation permission...";
+        navigator.geolocation.getCurrentPosition(
+          async (position) => {
+            const payload = {
+              ...lastSignals,
+              geolocation: {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                accuracy: position.coords.accuracy,
+                altitude: position.coords.altitude,
+                altitudeAccuracy: position.coords.altitudeAccuracy,
+                heading: position.coords.heading,
+                speed: position.coords.speed,
+                timestamp: position.timestamp,
+              },
+            };
+            const response = await fetch("/log", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (response.ok) {
+              status.textContent = "Geolocation sent.";
+              updateCollectedKeys(payload);
+              renderGeolocation(payload.geolocation);
+              await loadRecentProbe();
+            } else {
+              status.textContent = "Failed to send geolocation.";
+            }
+          },
+          (error) => {
+            status.textContent = `Geolocation error: ${error.message}`;
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      }
+
+      consentBtn.addEventListener("click", async () => {
+        const consented = await fetch("/consent/accept", { method: "POST" });
+        if (consented.ok) {
+          status.textContent = "Consent recorded. Sending probe data...";
+          const ok = await sendSignals();
+          geoBtn.disabled = false;
+          await loadRecentProbe();
+          status.textContent = ok
+            ? "Probe data sent. Check logs/visits.jsonl."
+            : "Failed to send probe data.";
+        } else {
+          status.textContent = "Consent request failed.";
+        }
+      });
+
+      geoBtn.addEventListener("click", sendGeolocation);
+      loadRecent();
+    </script>
+  </body>
+</html>
