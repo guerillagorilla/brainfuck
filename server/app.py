@@ -51,6 +51,10 @@ def _base_request_log() -> dict[str, Any]:
         "user_agent": request.headers.get("User-Agent", ""),
         "accept_language": request.headers.get("Accept-Language", ""),
         "referrer": request.headers.get("Referer", ""),
+        "sec_fetch_site": request.headers.get("Sec-Fetch-Site", ""),
+        "sec_fetch_mode": request.headers.get("Sec-Fetch-Mode", ""),
+        "sec_fetch_user": request.headers.get("Sec-Fetch-User", ""),
+        "sec_fetch_dest": request.headers.get("Sec-Fetch-Dest", ""),
         "cookies": request.cookies,
     }
 
@@ -137,6 +141,19 @@ def recent_log():
 @app.route("/favicon.ico")
 def favicon():
     return "", 204
+
+
+@app.route("/debug")
+def debug_headers():
+    headers = {key: value for key, value in request.headers.items()}
+    payload = {
+        "ip": _client_ip(),
+        "path": request.path,
+        "method": request.method,
+        "headers": headers,
+        "cookies": request.cookies,
+    }
+    return jsonify(payload)
 
 
 if __name__ == "__main__":

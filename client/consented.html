@@ -96,6 +96,34 @@
         font-size: 12px;
         color: #d3def5;
       }
+      .probe-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .probe-item {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 10px;
+        align-items: start;
+        padding: 10px 12px;
+        background: rgba(9, 12, 20, 0.75);
+        border: 1px solid rgba(122, 179, 255, 0.2);
+        border-radius: 12px;
+        color: #cfe0ff;
+      }
+      .probe-item input {
+        margin-top: 4px;
+      }
+      .probe-name {
+        font-weight: 600;
+        color: #e6edf6;
+      }
+      .probe-desc {
+        font-size: 12px;
+        color: #a9b6cf;
+      }
       .chip {
         display: inline-flex;
         align-items: center;
@@ -272,6 +300,54 @@
           <div id="signal-availability" class="chips"></div>
         </div>
         <div class="card">
+          <h2>Optional Probes (Consent Required)</h2>
+          <p>Enable any extra probes you want to include after consenting.</p>
+          <div class="probe-grid">
+            <label class="probe-item">
+              <input type="checkbox" id="probe-webgl" />
+              <div>
+                <div class="probe-name">WebGL Renderer</div>
+                <div class="probe-desc">GPU vendor/renderer info.</div>
+              </div>
+            </label>
+            <label class="probe-item">
+              <input type="checkbox" id="probe-canvas" />
+              <div>
+                <div class="probe-name">Canvas Fingerprint</div>
+                <div class="probe-desc">Draw text + hash the pixels.</div>
+              </div>
+            </label>
+            <label class="probe-item">
+              <input type="checkbox" id="probe-battery" />
+              <div>
+                <div class="probe-name">Battery Status</div>
+                <div class="probe-desc">Charging + level info.</div>
+              </div>
+            </label>
+            <label class="probe-item">
+              <input type="checkbox" id="probe-permissions" />
+              <div>
+                <div class="probe-name">Permission States</div>
+                <div class="probe-desc">Camera/mic/notifications, etc.</div>
+              </div>
+            </label>
+            <label class="probe-item">
+              <input type="checkbox" id="probe-storage" />
+              <div>
+                <div class="probe-name">Storage Estimate</div>
+                <div class="probe-desc">Quota + usage size.</div>
+              </div>
+            </label>
+            <label class="probe-item">
+              <input type="checkbox" id="probe-media" />
+              <div>
+                <div class="probe-name">Media Devices</div>
+                <div class="probe-desc">Device counts by kind.</div>
+              </div>
+            </label>
+          </div>
+        </div>
+        <div class="card">
           <h2>Geolocation Visualization</h2>
           <p id="geo-text">No geolocation captured.</p>
           <div id="geo-map" style="position: relative; width: 100%; height: 240px;">
@@ -325,11 +401,98 @@
       const geoIframe = document.getElementById("geo-iframe");
       const signalCount = document.getElementById("signal-count");
       const signalAvailability = document.getElementById("signal-availability");
+      const probeWebgl = document.getElementById("probe-webgl");
+      const probeCanvas = document.getElementById("probe-canvas");
+      const probeBattery = document.getElementById("probe-battery");
+      const probePermissions = document.getElementById("probe-permissions");
+      const probeStorage = document.getElementById("probe-storage");
+      const probeMedia = document.getElementById("probe-media");
       let lastSignals = {};
       const mapFallbackDoc =
         "<!doctype html><meta charset='utf-8'><style>body{margin:0;display:flex;align-items:center;justify-content:center;font-family:sans-serif;font-size:12px;color:#666;background:#f6f6f6}</style><div>Map unavailable</div>";
 
+      function getSelectedProbes() {
+        return {
+          webgl: probeWebgl?.checked,
+          canvas: probeCanvas?.checked,
+          battery: probeBattery?.checked,
+          permissions: probePermissions?.checked,
+          storage: probeStorage?.checked,
+          media: probeMedia?.checked,
+        };
+      }
+
+      function hashString(value) {
+        let hash = 5381;
+        for (let i = 0; i < value.length; i += 1) {
+          hash = (hash * 33) ^ value.charCodeAt(i);
+        }
+        return (hash >>> 0).toString(16);
+      }
+
+      function collectWebgl() {
+        const canvas = document.createElement("canvas");
+        const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+        if (!gl) return null;
+        const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+        const vendor = debugInfo
+          ? gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL)
+          : gl.getParameter(gl.VENDOR);
+        const renderer = debugInfo
+          ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+          : gl.getParameter(gl.RENDERER);
+        return { vendor, renderer };
+      }
+
+      function collectCanvasFingerprint() {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        canvas.width = 280;
+        canvas.height = 60;
+        ctx.fillStyle = "#0b0f19";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.font = "20px 'Space Grotesk', sans-serif";
+        ctx.fillStyle = "#7ab3ff";
+        ctx.fillText("brainfuck 🌧️", 8, 30);
+        ctx.strokeStyle = "#ff5ea1";
+        ctx.strokeText("consent probe", 8, 52);
+        const dataUrl = canvas.toDataURL("image/png");
+        return { hash: hashString(dataUrl) };
+      }
+
+      async function collectPermissions() {
+        if (!navigator.permissions || !navigator.permissions.query) return null;
+        const probes = [
+          "geolocation",
+          "notifications",
+          "camera",
+          "microphone",
+          "clipboard-read",
+          "clipboard-write",
+        ];
+        const results = await Promise.allSettled(
+          probes.map(async (name) => {
+            try {
+              const status = await navigator.permissions.query({ name });
+              return [name, status.state];
+            } catch (error) {
+              return [name, "unavailable"];
+            }
+          })
+        );
+        const states = {};
+        results.forEach((item) => {
+          if (item.status === "fulfilled") {
+            const [name, state] = item.value;
+            states[name] = state;
+          }
+        });
+        return states;
+      }
+
       async function collectSignals() {
+        const selected = getSelectedProbes();
         const payload = {
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           language: navigator.language,
@@ -385,6 +548,55 @@
             rtt: connection.rtt,
             saveData: connection.saveData,
           };
+        }
+
+        const optional = {};
+        if (selected.webgl) {
+          optional.webgl = collectWebgl();
+        }
+        if (selected.canvas) {
+          optional.canvas = collectCanvasFingerprint();
+        }
+        if (selected.battery && navigator.getBattery) {
+          try {
+            const battery = await navigator.getBattery();
+            optional.battery = {
+              charging: battery.charging,
+              level: battery.level,
+              chargingTime: battery.chargingTime,
+              dischargingTime: battery.dischargingTime,
+            };
+          } catch (error) {
+            optional.battery = { error: "unavailable" };
+          }
+        }
+        if (selected.permissions) {
+          optional.permissions = await collectPermissions();
+        }
+        if (selected.storage && navigator.storage && navigator.storage.estimate) {
+          try {
+            optional.storage = await navigator.storage.estimate();
+          } catch (error) {
+            optional.storage = { error: "unavailable" };
+          }
+        }
+        if (selected.media && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const counts = devices.reduce((acc, device) => {
+              acc[device.kind] = (acc[device.kind] || 0) + 1;
+              return acc;
+            }, {});
+            optional.media_devices = {
+              counts,
+              labels_available: devices.some((device) => Boolean(device.label)),
+            };
+          } catch (error) {
+            optional.media_devices = { error: "unavailable" };
+          }
+        }
+        if (Object.keys(optional).length) {
+          payload.optional_probes = optional;
         }
 
         return payload;
